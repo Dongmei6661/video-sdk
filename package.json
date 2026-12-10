@@ -5,8 +5,8 @@
   "packageManager": "pnpm@10.23.0",
   "engines": {"node": ">=24"},
   "scripts": {
-    "build:packages": "pnpm -r --filter './packages/*' build",
-    "build": "pnpm build:packages && pnpm -r --filter './examples/*' build",
+    "build:packages": "pnpm -r --filter \"./packages/*\" build",
+    "build": "pnpm build:packages && pnpm -r --filter \"./examples/*\" build",
     "typecheck": "pnpm build:packages && pnpm -r typecheck",
     "test": "pnpm build:packages && node --import tsx --test tests/*.test.ts",
     "dev:editor": "pnpm build:packages && pnpm --filter promeo-editor-example dev",
