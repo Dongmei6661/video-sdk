@@ -68,6 +68,13 @@ pnpm dev:editor
 
 Run `pnpm dev:player` separately to open the Player example. Both examples use the synthetic Signal Study archive in `examples/`. The Player example also accepts a project selected from disk. For the source workbench shown on the website, use the source examples.
 
+## Local workspace
+
+Install the workspace dependencies and run `corepack pnpm start`. Open
+`http://127.0.0.1:5180/` to create, open, or import a project. See the
+[local workspace guide](examples/local/README.md) for media, review, export and
+external editing commands.
+
 ## Compatibility and license
 
 The Player and Editor share the version 1 document format and `.prompthon.zip` project archives. Prompthon Community is an integration partner. Its existing npm packages remain available under `@prompthon`.
