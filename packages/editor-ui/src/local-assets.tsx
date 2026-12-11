@@ -7,12 +7,14 @@ export function LocalAssets({
   projectId,
   onAsset,
   onReplace,
+  onRelink,
   batch = false,
 }: {
   host: StudioHost;
   projectId: string;
   onAsset: (asset: AssetRef) => void;
   onReplace?: (old: AssetRef, asset: AssetRef) => void;
+  onRelink?: () => void;
   batch?: boolean;
 }) {
   const { t } = useI18n(),
@@ -124,6 +126,7 @@ export function LocalAssets({
                   try {
                     setBusy(true);
                     await host.assets.relink!(projectId, i.asset, file);
+                    onRelink?.();
                     await refresh();
                     setError("");
                   } catch (e) {

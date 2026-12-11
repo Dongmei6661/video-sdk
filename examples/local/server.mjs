@@ -288,9 +288,9 @@ export async function startServer(
       if (!assetId) {
         const query = url.searchParams.get("q")?.toLowerCase() ?? "";
         return send(response, {
-          items: state.assets.filter((row) =>
-            row.asset.name.toLowerCase().includes(query),
-          ),
+          items: state.assets
+            .filter((row) => row.asset.name.toLowerCase().includes(query))
+            .map((row) => ({ ...row, origin: path.resolve(project.folder, row.file) })),
         });
       }
       const row = state.assets.find(

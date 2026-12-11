@@ -222,6 +222,7 @@ function VideoEditorContent({
   const advanced = !!editorServices;
   const [compactPanel, setCompactPanel] = useState<"library" | "inspector" | "preview">("preview");
   const [reviewTab, setReviewTab] = useState(false);
+  const [mediaRefresh, setMediaRefresh] = useState(0);
   const total = useMemo(() => duration(document.graph), [document.graph]),
     all = useMemo(() => segments(document.graph), [document.graph]),
     active = all.find((s) => s.issue.id === selected[0]),
@@ -320,7 +321,7 @@ function VideoEditorContent({
       clearInterval(timer);
       localUrls.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [assetKey, transport]);
+  }, [assetKey, transport, mediaRefresh]);
   useEffect(() => {
     let active = true;
     (async () => {
@@ -1816,6 +1817,7 @@ function VideoEditorContent({
               {dialog === "local-files" && host && (
                 <LocalAssets
                   batch={!!review}
+                  onRelink={() => setMediaRefresh(value => value + 1)}
                   host={host}
                   projectId={initial.projectId}
                   onReplace={(old, asset) => {
