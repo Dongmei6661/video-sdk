@@ -7,11 +7,13 @@ export function LocalAssets({
   projectId,
   onAsset,
   onReplace,
+  batch = false,
 }: {
   host: StudioHost;
   projectId: string;
   onAsset: (asset: AssetRef) => void;
   onReplace?: (old: AssetRef, asset: AssetRef) => void;
+  batch?: boolean;
 }) {
   const { t } = useI18n(),
     [file, setFile] = useState(""),
@@ -32,8 +34,10 @@ export function LocalAssets({
         )}
       </p>
       <label>
-        {t("File path")}
-        <input
+        {t(batch ? "File paths, one per line" : "File path")}
+        {batch ? <textarea aria-label={t("File paths, one per line")} value={file}
+          onChange={e => setFile(e.target.value)} rows={3}
+          placeholder={navigator.platform.includes("Win") ? "C:\\Users\\…\\video.mp4" : "/Users/…/video.mp4"} /> : <input
           aria-label={t("File path")}
           value={file}
           onChange={(e) => setFile(e.target.value)}
@@ -42,8 +46,9 @@ export function LocalAssets({
               ? "C:\\Users\\…\\photo.png"
               : "/Users/…/photo.png"
           }
-        />
+        />}
       </label>
+      {batch && <small>{t("Browser uploads copy files. Use paths to reference originals.")}</small>}
       <select
         aria-label={t("Save location")}
         value={policy}
@@ -58,11 +63,10 @@ export function LocalAssets({
           setBusy(true);
           setError("");
           try {
-            const asset = await host.assets.importPath!(projectId, {
-              path: file,
-              policy,
-            });
-            onAsset(asset);
+            for (const filename of (batch ? file.split(/\r?\n/) : [file]).map(value => value.trim()).filter(Boolean)) {
+              const asset = await host.assets.importPath!(projectId, { path: filename, policy });
+              onAsset(asset);
+            }
             await refresh();
             setFile("");
           } catch (e) {

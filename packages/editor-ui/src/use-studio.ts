@@ -81,7 +81,7 @@ export function useStudio(initial: VideoDocument, transport?: StudioTransport) {
           pending: Pending | null;
         }>(key);
         if (!active) return;
-        if (cached) {
+        if (cached && (!transport || cached.pending || hasChanges(diffGraph(cached.base.graph, cached.document.graph)))) {
           parseDocument(cached.document);
           adopt(cached.document);
           if (transport) {

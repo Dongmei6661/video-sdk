@@ -16,12 +16,14 @@ import { dragClips, removeDanglingTransitions, selectedClips, splitAt, trimWithR
 import { layerParents, timelineLayers } from "./layer-order.js";
 import { useLayerSort } from "./layer-sort.js";
 import { MarkerTrack } from "./marker-track.js";
+import type { EditorReview } from "./review-ports.js";
 
 export type TimelineTool = "select" | "razor" | "hand";
 export type TimelineCommand = "split" | "duplicate" | "copy" | "cut" | "paste" | "delete" | "ripple-delete" |
   "trim-left" | "trim-right" | "freeze" | "detach" | "merge" | "expand" | "link" | "unlink" |
   "fit" | "fill" | "mirror" | "rotate" | "mute" | "reverse" | "captions" | "extract-audio";
 type Props = {
+  review?: EditorReview;
   interactiveStops?: boolean;
   sceneId: string;
   document: VideoDocument;
@@ -76,6 +78,7 @@ export function Timeline(props: Props) {
   const [zoom, setZoom] = useState(() => readView(`${view}:zoom`, 1.35));
   const [height, setHeight] = useState(() => readView(`${view}:height`, 52));
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
+  const [reviewSelection, setReviewSelection] = useState<{ start: number; end: number } | null>(null);
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [meters, setMeters] = useState(false);
   const [sound, setSound] = useState<{ id: string; volume: number; fadeInFrames: number; fadeOutFrames: number }>();
@@ -346,6 +349,40 @@ export function Timeline(props: Props) {
         {props.interactiveStops && <MarkerTrack document={document} readDocument={props.readDocument}
           canEdit={props.canEdit} sceneId={props.sceneId} frame={frame} ordered={ordered} onSeek={onSeek}
           onEdit={onEdit} onError={onError} address={address} pointer={pointer} zoom={zoom} width={width} />}
+        {props.review && <div className="vs-ruler vs-review-ruler">
+          <div className="vs-track-label sticky">{t("Review")}</div>
+          <div className="vs-ruler-content" style={{ width }} onPointerDown={e => {
+            if (e.button !== 0 || e.target !== e.currentTarget) return;
+            const length = duration(document.graph);
+            const start = Math.min(length, address(e.clientX));
+            let end = start;
+            pointer(event => {
+              end = Math.min(length, address(event.clientX));
+              setReviewSelection({ start: Math.min(start, end), end: Math.max(start, end) });
+            }, () => {
+              setReviewSelection(null);
+              if (start !== end) props.review?.add({ start: Math.min(start, end), end: Math.max(start, end) });
+            }, () => setReviewSelection(null));
+          }}>
+            {reviewSelection && <div className="vs-review-range-selection" style={{
+              left: reviewSelection.start * zoom, width: (reviewSelection.end - reviewSelection.start) * zoom,
+            }} />}
+            {props.review.spans.map(span => <button key={span.number} className="vs-review-span"
+              data-kind={span.kind} title={span.label} onClick={() => onSeek(span.start)}
+              style={{ left: span.start * zoom, width: span.end === undefined ? undefined : Math.max(15, (span.end - span.start) * zoom) }}>
+              {span.number > 0 ? "#" + span.number : span.label}
+              {span.kind !== "change" && span.end !== undefined && [false, true].map(right =>
+                <i key={String(right)} className={right ? "right" : "left"} onPointerDown={e => {
+                  e.stopPropagation();
+                  let target = right ? span.end! : span.start;
+                  pointer(event => { target = address(event.clientX); }, () => {
+                    props.review?.resize(span.number, right ? span.start : Math.min(target, span.end! - 1),
+                    right ? Math.min(duration(document.graph), Math.max(target, span.start + 1)) : span.end!);
+                  });
+                }} />)}
+            </button>)}
+          </div>
+        </div>}
         <div className="vs-scene-ruler">
           <div className="vs-track-label sticky">{t("场景")}</div>
           <div style={{ position: "relative", width, height: 25 }}>
@@ -457,6 +494,12 @@ export function Timeline(props: Props) {
     {menu && <div className="vs-clip-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
       {actions.filter(([command]) => props.advanced || !["reverse", "captions", "extract-audio", "merge", "expand", "mirror"].includes(command))
         .map(([command, label]) => <button role="menuitem" key={command} onClick={() => { setMenu(null); onCommand(command, menu.ids); }}>{t(label)}</button>)}
+      {props.review && (["ai", "note"] as const).map(kind =>
+        <button role="menuitem" key={kind} onClick={() => {
+          const start = Math.min(...all.filter(clip => menu.ids.includes(clip.issue.id)).map(clip => clip.startFrame));
+          if (Number.isFinite(start)) props.review?.add({ start, ids: menu.ids, kind });
+          setMenu(null);
+        }}>{t(kind === "ai" ? "Mark for AI" : "Add personal note")}</button>)}
     </div>}
   </section>;
 }

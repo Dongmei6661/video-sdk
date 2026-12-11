@@ -10,7 +10,7 @@ const defaults = {
   select: "v", razor: "b", hand: "h", split: "mod+b", "trim-left": "q", "trim-right": "w",
   copy: "mod+c", cut: "mod+x", paste: "mod+v", duplicate: "mod+d", "ripple-delete": "shift+delete",
   delete: "delete", freeze: "f", mute: "m", snap: "n", skim: "alt+s", undo: "mod+z", redo: "mod+shift+z",
-  save: "mod+s", export: "mod+e",
+  save: "mod+s", export: "mod+e", "review-mark": "shift+m",
 };
 export type Shortcut = keyof typeof defaults;
 export const editorShortcuts = Object.keys(defaults) as Shortcut[];

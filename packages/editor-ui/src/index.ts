@@ -1,4 +1,5 @@
 export { VideoEditor, type VideoEditorProps } from "./editor.js";
+export type { EditorReview, ReviewTarget, ReviewSpan } from "./review-ports.js";
 export {
   CommunityTransport,
   VideoApiError,

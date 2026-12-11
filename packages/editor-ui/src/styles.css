@@ -1450,6 +1450,16 @@ html[data-theme="light"] .vs-brand-images,
 .vs-inspector-dock { flex-direction: column; width: var(--vs-inspector-width); order: 2; }
 .vs-inspector-dock .vs-inspector { flex: 1; min-height: 0; width: 100%; }
 .vs-inspector-dock .vs-inspector-scroll { padding-bottom: 18px; }
+.vs-review-tabs { display: flex; gap: 4px; padding: 6px; }
+.vs-review-ruler { min-height: 26px; }
+.vs-review-range-selection { position: absolute; top: 2px; bottom: 2px; background: #957ae777; pointer-events: none; }
+.vs-review-span { position: absolute; top: 2px; min-width: 15px; font-size: 10px; overflow: hidden; max-height: 22px; background: #704aba; color: white; }
+.vs-review-span[data-kind="note"] { background: #326497; }
+.vs-review-span[data-kind="change"] { background: #296752; pointer-events: none; }
+.vs-review-span i { position: absolute; width: 6px; top: 0; bottom: 0; cursor: ew-resize; }
+.vs-review-span i.left { left: 0; }
+.vs-review-span i.right { right: 0; }
+.vs-review-comparison { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: #14161d; }
 .vs-workbench[data-layout="swap"] .vs-library-dock { order: 2; }
 .vs-workbench[data-layout="swap"] .vs-inspector-dock { order: 0; }
 .vs-workbench .vs-divider { background: var(--vs-line); z-index: 45; touch-action: none; }
