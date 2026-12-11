@@ -1,0 +1,120 @@
+body:has(.local-home) {
+  margin: 0;
+  background: #12131a;
+  color: #f4f2fd;
+  font-family: system-ui, sans-serif;
+}
+.local-home {
+  max-width: 960px;
+  margin: auto;
+  padding: clamp(20px, 6vw, 80px);
+}
+.local-home header b {
+  color: #bda6ff;
+  font-size: 16px;
+}
+.local-home h1 {
+  font-size: clamp(32px, 6vw, 56px);
+  margin: 12px 0 30px;
+}
+.local-home h2 {
+  margin-top: 42px;
+  font-size: 18px;
+}
+.local-home button,
+.local-form input,
+.local-form select {
+  color: inherit;
+  border: 1px solid #464056;
+  background: #242332;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.local-home button:hover,
+.local-home button[aria-pressed="true"] {
+  border-color: #bda6ff;
+}
+.local-actions,
+.local-ribbon {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.local-form {
+  max-width: 550px;
+  margin-top: 24px;
+  display: grid;
+  gap: 12px;
+}
+.local-form label {
+  display: grid;
+  gap: 4px;
+}
+.local-projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.local-projects article {
+  display: grid;
+  gap: 4px;
+}
+.local-projects article > button:first-child {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  padding: 18px;
+}
+.local-projects time,
+.local-projects span {
+  font-size: 13px;
+}
+.local-projects img {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.local-status {
+  position: fixed;
+  z-index: 120;
+  inset: auto 12px 12px auto;
+  max-width: min(560px, 80vw);
+  padding: 12px;
+  border-radius: 9px;
+  color: white;
+  background: #43335e;
+}
+.local-status button {
+  margin-left: 12px;
+}
+.local-ribbon {
+  padding: 4px 12px;
+  min-height: 27px;
+}
+.local-review {
+  overflow: auto;
+  min-height: 0;
+  padding: 8px;
+  flex: 1;
+}
+.local-review h3 {
+  margin-top: 0;
+}
+.local-review details {
+  padding-block: 7px;
+}
+.local-review summary {
+  cursor: pointer;
+}
+.local-marker {
+  padding: 6px 0;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.local-marker input:not([type="checkbox"]) {
+  width: 100%;
+}

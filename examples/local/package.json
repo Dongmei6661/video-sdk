@@ -1,0 +1,28 @@
+{
+  "name": "promeo-local",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "promeo": "cli.mjs"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@prompthon/video-contracts": "workspace:*",
+    "@prompthon/video-editor-ui": "workspace:*",
+    "@prompthon/video-renderer": "workspace:*",
+    "@prompthon/video-studio-core": "workspace:*",
+    "@remotion/bundler": "4.0.532",
+    "@remotion/renderer": "4.0.532",
+    "remotion": "4.0.532",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "vite": "^6.4.1",
+    "playwright-core": "1.56.1"
+  }
+}
