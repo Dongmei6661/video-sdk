@@ -93,6 +93,26 @@ body:has(.local-home) {
   padding: 4px 12px;
   min-height: 27px;
 }
+.local-components[open] > div {
+  left: 0;
+  right: auto;
+  width: min(365px, 60vw);
+  min-width: 0;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 8px;
+}
+.local-components form,
+.local-component-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.local-components form > input { flex: 1; }
+.local-components button { flex-shrink: 0; }
+.local-component-row { border-top: 1px solid var(--vs-line); padding-block: 6px; }
+.local-component-row strong, .local-component-row small { display: block; overflow-wrap: anywhere; }
 .local-review {
   overflow: auto;
   min-height: 0;
@@ -118,3 +138,4 @@ body:has(.local-home) {
 .local-marker input:not([type="checkbox"]) {
   width: 100%;
 }
+.local-path { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px; }

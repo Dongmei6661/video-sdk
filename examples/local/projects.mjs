@@ -282,6 +282,15 @@ export function submit(state, input) {
       roundOf(state, input.parent).base !== state.document.graph.revision) ||
     (input.parent && input.parent !== state.active) ||
     (!input.parent && state.active && !input.direct);
+  const markerRounds = new Set([null]);
+  for (let parent = input.parent; parent; parent = roundOf(state, parent).parent)
+    markerRounds.add(parent);
+  const markerNumbers = state.markers
+    .filter((marker) =>
+      marker.kind === "ai" && markerRounds.has(marker.round) &&
+      Array.isArray(input.markers) && input.markers.includes(marker.number),
+    )
+    .map((marker) => marker.number);
   const round = {
     id: randomUUID(),
     number: state.serial++,
@@ -298,6 +307,7 @@ export function submit(state, input) {
     note: String(input.note || ""),
     time: new Date().toISOString(),
     status: stale ? "stale" : "pending",
+    markerNumbers,
   };
   if (
     !Number.isSafeInteger(round.base) ||
@@ -323,8 +333,7 @@ export function submit(state, input) {
   } else state.active = round.id;
   for (const marker of state.markers) {
     if (
-      marker.kind === "ai" &&
-      input.markers?.includes(marker.number) &&
+      markerNumbers.includes(marker.number) &&
       marker.status !== "resolved"
     ) {
       marker.status = "review";

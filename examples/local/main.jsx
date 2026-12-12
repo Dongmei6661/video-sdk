@@ -17,7 +17,7 @@ import {
 import { projectData, segments } from "@prompthon/video-contracts";
 import "@prompthon/video-editor-ui/styles.css";
 import "./local.css";
-import { summarize, align } from "./review.mjs";
+import { summarize, align, changesForMarker } from "./review.mjs";
 
 const api = (route, body) =>
   jsonRequest("/api/video-local/projects" + route, body);
@@ -28,6 +28,21 @@ const presets = {
   "4K": [3840, 2160],
   Custom: [1920, 1080],
 };
+
+function PathField({ name, label, placeholder, busy, execute }) {
+  const { t } = useI18n();
+  const [value, setValue] = useState("");
+  return <div className="local-path">
+    <label>{label}
+      <input name={name} required value={value} placeholder={placeholder}
+        onChange={event => setValue(event.target.value)} />
+    </label>
+    <button type="button" disabled={busy} onClick={() => void execute(async () => {
+      const result = await api("/pick-path", { kind: name === "folder" ? "folder" : "archive" });
+      if (result.path) setValue(result.path);
+    })}>{t("Browse…")}</button>
+  </div>;
+}
 
 function App() {
   const { t } = useI18n();
@@ -85,6 +100,7 @@ function App() {
           ["import", "Import project archive"],
         ].map(([value, name]) => (
           <button
+            disabled={busy}
             key={value}
             onClick={() => setMode(value)}
             aria-pressed={mode === value}
@@ -95,6 +111,7 @@ function App() {
       </div>
       {mode && (
         <form
+          key={mode}
           className="local-form"
           onSubmit={(event) => {
             event.preventDefault();
@@ -119,20 +136,8 @@ function App() {
             });
           }}
         >
-          <label>
-            {t("Project folder")}
-            <input
-              name="folder"
-              required
-              placeholder="C:\\Videos\\Episode-001"
-            />
-          </label>
-          {mode === "import" && (
-            <label>
-              {t("Archive path")}
-              <input name="path" required placeholder="… .prompthon.zip" />
-            </label>
-          )}
+          <PathField name="folder" label={t("Project folder")} placeholder=".../Episode-001" busy={busy} execute={execute} />
+          {mode === "import" && <PathField name="path" label={t("Archive path")} placeholder="... .prompthon.zip" busy={busy} execute={execute} />}
           {mode === "create" && (
             <>
               <label>
@@ -248,6 +253,61 @@ function App() {
   );
 }
 
+function ComponentMenu({ selected, frame, route, suffix, flush, perform, notify }) {
+  const { t } = useI18n();
+  const [items, setItems] = useState([]);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function run(work) {
+    setBusy(true);
+    try {
+      await perform(work);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const load = async () => setItems((await api("/components")).items);
+  return (
+    <details className="vs-top-menu local-components" onToggle={(event) => {
+      if (event.currentTarget.open) void perform(load);
+    }}>
+      <summary>{t("Components")}</summary>
+      <div>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          void run(async () => {
+            await flush();
+            await api(route + "/components" + suffix, { name, ids: selected });
+            setName("");
+            await load();
+            notify(t("Component saved"));
+          });
+        }}>
+          <input aria-label={t("Component name")} placeholder={t("Component name")}
+            value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} />
+          <button disabled={busy || !selected.length}>{t("Save selected clips")}</button>
+        </form>
+        {items.map((item) => (
+          <div className="local-component-row" key={item.id}>
+            <div><strong>{item.name}</strong>
+              <small>{item.format.width} × {item.format.height} · {item.format.fps} fps · {t("{count} clips", { count: item.count })}</small>
+            </div>
+            <button disabled={busy} aria-label={t("Insert component {name}", { name: item.name })}
+              onClick={() => void run(async () => {
+                await flush();
+                const snapshot = await api(route + suffix);
+                await api(route + "/components/" + item.id + suffix, {
+                  revision: snapshot.document.graph.revision, start: frame,
+                });
+                notify(t("Component inserted at playhead"));
+              })}>{t("Insert at playhead")}</button>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function Workspace({ project, home }) {
   const { t } = useI18n();
   const route = "/" + project.id;
@@ -260,6 +320,9 @@ function Workspace({ project, home }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [notes, setNotes] = useState({});
+  const [focusedMarker, setFocusedMarker] = useState(null);
+  const [feedback, setFeedback] = useState("");
+  const changeList = useRef(null);
   const save = useRef(null);
   const loaded = useRef(project.initial);
 
@@ -323,8 +386,10 @@ function Workspace({ project, home }) {
     setError("");
     try {
       await work();
+      return true;
     } catch (problem) {
       setError(problem.message);
+      return false;
     }
   }
 
@@ -340,6 +405,8 @@ function Workspace({ project, home }) {
     loaded.current = snapshot.document;
     setComparison(null);
     setLoop(null);
+    setFocusedMarker(null);
+    setFeedback("");
     setRound(id);
   }
 
@@ -354,9 +421,17 @@ function Workspace({ project, home }) {
   const changes = currentRound
     ? summarize(currentRound.baseline, currentRound.draft)
     : [];
+  const focus = visible.find((marker) => marker.number === focusedMarker);
+  const shownChanges = focus ? changesForMarker(changes, focus) : changes;
+  const selectedFeedback = visible.filter((marker) =>
+    marker.kind === "ai" && marker.selected && marker.status !== "resolved",
+  );
+  useEffect(() => {
+    if (focusedMarker !== null) changeList.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [focusedMarker]);
   const currentClips = new Map(
     segments(
-      (currentRound?.draft ?? review?.formal ?? project.initial).graph,
+      (comparison?.document ?? currentRound?.draft ?? review?.formal ?? project.initial).graph,
     ).map((clip) => [clip.issue.id, clip]),
   );
   const markerStart = (marker) =>
@@ -367,6 +442,10 @@ function Workspace({ project, home }) {
             .map((id) => currentClips.get(id).startFrame),
         )
       : marker.start;
+  const comparisonLoop = comparison && loop ? {
+    start: align(currentRound.draft, comparison.document, loop.start, loop.before?.start, loop.id).frame,
+    end: align(currentRound.draft, comparison.document, loop.end - 1, loop.before && loop.before.end - 1, loop.id).frame + 1,
+  } : loop;
   const updateMarkers = (input) =>
     perform(async () => {
       await api(route + "/markers", input);
@@ -393,11 +472,46 @@ function Workspace({ project, home }) {
     await switchTo(action === "accept" ? null : result.active);
   }
 
+  async function copyFeedback() {
+    await flush();
+    const data = await refresh();
+    if ((data.active ?? null) !== round)
+      throw new Error(t("Open the active candidate before copying feedback."));
+    const snapshot = await api(route + suffix);
+    const latest = data.markers.filter((marker) =>
+      selectedFeedback.some(({ number }) => marker.number === number) && marker.status !== "resolved",
+    );
+    if (!latest.length) throw new Error(t("Select at least one unresolved AI marker."));
+    const ids = latest.map(({ number }) => number).join(",");
+    const inspect = "corepack pnpm --silent promeo project inspect --project " + project.id + (round ? "" : " --formal");
+    const text = [
+      project.name + " · " + (currentRound ? t("Candidate") + " R" + currentRound.number : t("Formal version")),
+      t("Project ID") + " " + project.id,
+      t("Revision") + " " + snapshot.document.graph.revision,
+      ...(round ? [t("Candidate ID") + " " + round] : []),
+      "",
+      t("Read the latest project and the selected AI markers, then submit a candidate from that version. If the active candidate changed, confirm which round to use."),
+      inspect,
+      "corepack pnpm --silent promeo markers list --project " + project.id + " --ids " + ids,
+      "",
+      ...latest.map((marker) => "#" + marker.number + " · " + format(markerStart(marker)) +
+        (marker.end === undefined ? "" : "–" + format(marker.end)) +
+        ((notes[marker.number] ?? marker.note) ? " · " + (notes[marker.number] ?? marker.note) : "")),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback("");
+      setMessage(t("Feedback copied for Codex"));
+    } catch {
+      setFeedback(text);
+    }
+  }
+
   return (
     <>
       {(error || message) && (
         <div className="local-status" role={error ? "alert" : "status"}>
-          {error || message}
+          {t(error || message)}
           <button
             aria-label={t("Dismiss")}
             onClick={() => {
@@ -419,11 +533,12 @@ function Workspace({ project, home }) {
             home();
           })
         }
-        workspaceNavigation={(safeSave) => {
+        workspaceNavigation={(safeSave, { selected, frame }) => {
           save.current = safeSave;
           return (
             <div className="local-ribbon">
               <span>
+                {comparison && t("Comparison version") + " · " + (comparison.label ?? t("Previous round")) + " / "}
                 {currentRound
                   ? t("Candidate") +
                     " R" +
@@ -437,6 +552,8 @@ function Workspace({ project, home }) {
                     (review?.formal.graph.revision ??
                       project.initial.graph.revision)}
               </span>
+              {!comparison && <ComponentMenu key={suffix} selected={selected} frame={frame}
+                route={route} suffix={suffix} flush={flush} perform={perform} notify={setMessage} />}
               {review?.active && round !== review.active && (
                 <>
                   <button
@@ -506,7 +623,7 @@ function Workspace({ project, home }) {
                 label: marker.note,
                 kind: marker.kind,
               })),
-            ...changes
+            ...shownChanges
               .filter((change) => !change.deleted)
               .map((change, index) => ({
                 number: -index - 1,
@@ -517,16 +634,17 @@ function Workspace({ project, home }) {
               })),
           ],
           comparison,
-          loop,
+          returnFrame: (from, to, frame) => align(from, to, frame, undefined, focus?.ids[0]).frame,
+          loop: comparisonLoop?.start < comparisonLoop?.end ? comparisonLoop : null,
           add: (target) =>
-            void perform(async () => {
+            perform(async () => {
               await flush();
               await api(route + "/markers", {
                 action: "add",
                 ...target,
                 round,
               });
-              await refresh();
+              void refresh().catch((problem) => setError(problem.message));
             }),
           resize: (number, start, end) =>
             void updateMarkers({ action: "update", number, start, end }),
@@ -551,7 +669,7 @@ function Workspace({ project, home }) {
                     review?.rounds.find((item) => item.id === compareTarget)
                       ?.draft ??
                     currentRound?.baseline);
-            function toggleCompare() {
+            function toggleCompare(marker = null) {
               if (comparison) {
                 setComparison(null);
                 return;
@@ -560,10 +678,11 @@ function Workspace({ project, home }) {
               const result = align(
                 document,
                 previous,
-                frame,
-                changes[0]?.start,
+                marker ? markerStart(marker) : frame,
+                shownChanges[0]?.before?.start,
+                marker?.ids.find((id) => currentClips.has(id)),
               );
-              setComparison({ document: previous, frame: result.frame });
+              setComparison({ document: previous, frame: result.frame, label: compareTarget === "previous" ? t("Previous round") : compareTarget === "formal" ? t("Formal version") : compareTarget === "raw" ? t("AI original") : "R" + review.rounds.find(item => compareTarget.split(":")[0] === item.id)?.number });
               if (!result.exact)
                 setMessage(
                   t("Matched using project time or the changed area."),
@@ -588,6 +707,10 @@ function Workspace({ project, home }) {
                   )}
                   <button
                     onClick={() => {
+                      if (currentRound && marker.kind === "ai") {
+                        setFocusedMarker(marker.number);
+                        setLoop(null);
+                      }
                       select(marker.ids.filter((id) => currentClips.has(id)));
                       seek(markerStart(marker));
                     }}
@@ -718,7 +841,7 @@ function Workspace({ project, home }) {
                           ])}
                       </select>
                     </label>
-                    <button aria-keyshortcuts="Alt+B" onClick={toggleCompare}>
+                    <button aria-keyshortcuts="Alt+B" onClick={() => toggleCompare()}>
                       {t(comparison ? "Show current" : "Compare")}
                     </button>
                     {!comparison && (
@@ -755,11 +878,18 @@ function Workspace({ project, home }) {
                         )}
                       </div>
                     )}
-                    <details open>
+                    <details open ref={changeList}>
                       <summary>
-                        {t("Changes")} ({changes.length})
+                        {focus ? t("Changes for marker {number}", { number: "#" + focus.number }) : t("Changes")}
+                        {" "}({shownChanges.length})
                       </summary>
-                      {changes.map((change) => (
+                      {focus && <>
+                        {currentRound.markerNumbers?.includes(focus.number) && <small>{t("Linked to this submission")}</small>}
+                        <button onClick={() => toggleCompare(focus)}>{t(comparison ? "Show current marker view" : "Compare at marker")}</button>
+                        <button onClick={() => setFocusedMarker(null)}>{t("Show all changes")}</button>
+                        {!shownChanges.length && <p>{t("No timeline changes matched this marker.")}</p>}
+                      </>}
+                      {shownChanges.map((change) => (
                         <div key={change.id} className="local-actions">
                           <button
                             onClick={() => {
@@ -767,10 +897,10 @@ function Workspace({ project, home }) {
                                 setComparison({
                                   document: currentRound.baseline,
                                   frame: change.start,
+                                  label: t("Previous round"),
                                 });
                               else {
-                                setComparison(null);
-                                seek(change.start);
+                                seek(comparison ? align(currentRound.draft, comparison.document, change.start, change.before?.start, change.id).frame : change.start);
                               }
                             }}
                           >
@@ -779,14 +909,13 @@ function Workspace({ project, home }) {
                           {!change.deleted && (
                             <button
                               onClick={() => {
-                                setComparison(null);
                                 setLoop(
                                   loop?.start === change.start &&
                                     loop?.end === change.end
                                     ? null
                                     : change,
                                 );
-                                seek(change.start);
+                                seek(comparison ? align(currentRound.draft, comparison.document, change.start, change.before?.start, change.id).frame : change.start);
                               }}
                             >
                               {t(
@@ -802,25 +931,6 @@ function Workspace({ project, home }) {
                     </details>
                   </>
                 )}
-                <button
-                  onClick={() =>
-                    void updateMarkers({ action: "add", start: frame, round })
-                  }
-                >
-                  {t("Mark for AI")}
-                </button>
-                <button
-                  onClick={() =>
-                    void updateMarkers({
-                      action: "add",
-                      start: frame,
-                      round,
-                      kind: "note",
-                    })
-                  }
-                >
-                  {t("Add personal note")}
-                </button>
                 <details open>
                   <summary>{t("AI markers")}</summary>
                   {visible
@@ -829,6 +939,10 @@ function Workspace({ project, home }) {
                         marker.kind === "ai" && marker.status !== "resolved",
                     )
                     .map(markerRow)}
+                  <button disabled={!selectedFeedback.length || Boolean(comparison) || (review?.active ?? null) !== round}
+                    onClick={() => void perform(copyFeedback)}>{t("Copy feedback for Codex")}</button>
+                  {feedback && <textarea readOnly aria-label={t("Feedback for Codex")} value={feedback}
+                    onFocus={(event) => event.currentTarget.select()} />}
                   <button
                     disabled={
                       !visible.some(
@@ -889,14 +1003,14 @@ function Workspace({ project, home }) {
                     <div className="local-actions" key={item.id}>
                       <button
                         onClick={() =>
-                          setComparison({ document: item.raw, frame })
+                          setComparison({ document: item.raw, frame, label: "R" + item.number + " · " + t("AI original") })
                         }
                       >
                         R{item.number} · {t("AI original")} · {t(item.status)}
                       </button>
                       <button
                         onClick={() =>
-                          setComparison({ document: item.draft, frame })
+                          setComparison({ document: item.draft, frame, label: "R" + item.number })
                         }
                       >
                         {t("Preview draft")}
@@ -924,7 +1038,7 @@ function Workspace({ project, home }) {
                               document: await api(
                                 route + "/version/" + item.id,
                               ),
-                              frame,
+                              frame, label: "V" + item.revision,
                             }),
                           )
                         }

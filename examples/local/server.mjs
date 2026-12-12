@@ -28,7 +28,9 @@ import {
   streamFile,
   mimeFor,
 } from "./media.mjs";
+import { pickPath } from "./picker.mjs";
 import { Exports } from "./exports.mjs";
+import { Components } from "./components.mjs";
 
 export const workspaceDirectory =
   process.env.PROMEO_DATA || path.join(homedir(), ".promeo");
@@ -105,6 +107,7 @@ export async function startServer(
 ) {
   const projects = new Projects(directory);
   const exports = new Exports();
+  const components = new Components(projects.catalog, directory);
   const token = randomUUID();
   const staticRoot = fileURLToPath(new URL("dist/", import.meta.url));
   const subscriptions = new Set();
@@ -182,6 +185,11 @@ export async function startServer(
       );
     }
     if (resource !== "projects") fail("Unknown API.", 404);
+    if (id === "components" && !post) return send(response, { items: components.list() });
+    if (id === "pick-path" && post) {
+      const { kind } = await jsonBody(request);
+      return send(response, { path: await pickPath(kind) });
+    }
     if (!id) {
       if (!post) return send(response, { items: projects.list() });
       const input = await jsonBody(request);
@@ -371,6 +379,10 @@ export async function startServer(
     }
     const input = await jsonBody(request);
     switch (action) {
+      case "components":
+        return send(response, assetId
+          ? await components.insert(project, round, assetId, input)
+          : await components.save(project, round, input), 201);
       case "changes":
         return send(
           response,

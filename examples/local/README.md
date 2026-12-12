@@ -29,9 +29,22 @@ undone from the ribbon or through formal history.
 
 Press **Shift+M** to mark the current frame while watching. Drag in the review
 ruler to mark a range, or right-click a timeline selection to mark one or more
-clips. Add optional notes in the review panel. **Alt+B** toggles comparison
+clips. Add optional notes in the floating marker editor. Click an AI marker in
+a candidate's **Review** panel to limit the change summary to its clips or time
+range. Select unresolved AI markers and use **Copy feedback for Codex** to copy
+project and candidate context, marker notes and the corresponding CLI commands.
+**Alt+B** toggles comparison
 when the review panel has focus. Use **Ctrl+S** for a formal checkpoint, or
 create a named checkpoint in **History**.
+
+## Reusable clip components
+
+Select clips on the timeline, open **Components**, name the selection and save
+it. In another project with matching resolution and frame rate, choose
+**Insert at playhead** on the component. The clips land on new editable tracks
+and the target project registers its own copies of any new media dependencies.
+The catalog is local to the service and stores its own media copies, so it can
+reuse a component after the source project is closed or moved.
 
 ## CLI and Codex
 
@@ -53,5 +66,7 @@ CLI review test. Set `PROMEO_SMOKE_RENDER=1` to check full MP4 decoding, SRT,
 portable import, and a 601 MiB referenced video. The render test uses a full
 FFmpeg binary on PATH or at `PROMEO_FFMPEG`. Set `PROMEO_SMOKE_ARCHIVE` to a
 representative local ZIP to verify legacy archive playback without modifying
-the original. Add `PROMEO_SMOKE_FULL_ARCHIVE=1` to accept a candidate and
+the original. With the Field Session archive, add `PROMEO_SMOKE_COMPONENT_EXPORT=1`
+to render and decode the reusable cover in a new project. Add
+`PROMEO_SMOKE_FULL_ARCHIVE=1` to accept a candidate and
 render and decode that complete project on its temporary copy.

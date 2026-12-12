@@ -6,6 +6,7 @@ export type ReviewTarget = {
   end?: number;
   ids?: string[];
   kind?: "ai" | "note";
+  note?: string;
 };
 
 export interface ReviewSpan {
@@ -18,7 +19,7 @@ export interface ReviewSpan {
 
 export interface EditorReview {
   spans: ReviewSpan[];
-  add(target: ReviewTarget): void;
+  add(target: ReviewTarget): void | Promise<boolean | void>;
   resize(number: number, start: number, end: number): void;
   checkpoint?(save: () => Promise<boolean>): void;
   panel(context: {
@@ -28,5 +29,6 @@ export interface EditorReview {
     select(ids: string[]): void;
   }): ReactNode;
   comparison?: { document: VideoDocument; frame: number };
+  returnFrame?(from: VideoDocument, to: VideoDocument, frame: number): number;
   loop?: { start: number; end: number };
 }

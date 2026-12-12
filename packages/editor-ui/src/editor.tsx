@@ -81,7 +81,6 @@ import {
 } from "./commands.js";
 import { useStudio } from "./use-studio.js";
 import type { EditorReview } from "./review-ports.js";
-import { ReviewPlayback } from "./review-playback.js";
 import { importAsset, localAsset } from "./assets.js";
 import { stored, persist } from "./storage.js";
 import {
@@ -130,7 +129,7 @@ export interface VideoEditorProps extends LocaleProps {
   onHome?: () => void;
   localExportBase?: string;
   editorServices?: EditorServices;
-  workspaceNavigation?: (save: () => Promise<boolean>) => React.ReactNode;
+  workspaceNavigation?: (save: () => Promise<boolean>, context: { selected: string[]; frame: number }) => React.ReactNode;
   workspaceSettings?: React.ReactNode;
   review?: EditorReview;
 }
@@ -167,7 +166,7 @@ function VideoEditorContent({
     host?.capabilities ?? legacyTransportCapabilities(legacyTransport);
   const { t: tr } = useI18n();
   const studio = useStudio(initial, transport),
-    document = studio.document,
+    document = review?.comparison?.document ?? studio.document,
     p = projectData(document.graph),
     [panel, setPanel] = useState("media"),
     [selected, setSelected] = useState<string[]>([]),
@@ -233,7 +232,7 @@ function VideoEditorContent({
     assetScope = transport
       ? `${transport.identity}:${transport.teamId}`
       : `local:${initial.projectId}`;
-  const edit = (next: VideoDocument) => studio.edit(removeDanglingTransitions(next));
+  const edit = (next: VideoDocument) => !review?.comparison && studio.edit(removeDanglingTransitions(next));
   const markerTimeline = useMemo(() => resolveInteractionMarkers(document.graph), [document.graph]);
   const report = (error: unknown) => studio.setError(error instanceof Error ? error.message : String(error));
   const run = (operation: () => void) => { try { operation(); } catch (error) { report(error); } };
@@ -276,9 +275,25 @@ function VideoEditorContent({
     if (review?.loop && playing && frame >= Math.min(review.loop.end, duration(document.graph) - 1))
       player.current?.seekTo(review.loop.start);
   }, [frame, playing, document, review?.loop]);
+  const lastComparison = useRef<EditorReview["comparison"]>(undefined);
+  const pendingSeek = useRef<number | null>(null);
   useEffect(() => {
-    if (review?.comparison) player.current?.pause();
-  }, [review?.comparison]);
+    const current = review?.comparison ?? undefined;
+    if (lastComparison.current !== current) {
+      pendingSeek.current = current?.frame ?? review?.returnFrame?.(
+        lastComparison.current!.document, studio.document, frame,
+      ) ?? frame;
+      lastComparison.current = current;
+      ++sourceRequest.current;
+      setSourceMedia(null);
+    }
+    if (pendingSeek.current !== null && player.current && !sourceMedia) {
+      const target = Math.max(0, Math.min(total - 1, pendingSeek.current));
+      player.current.seekTo(target);
+      setFrame(target);
+      pendingSeek.current = null;
+    }
+  }, [review?.comparison, urls, sourceMedia, total]);
   useEffect(() => {
     if (!scenes(document.graph).some((s) => s.issue.id === sceneId))
       setSceneId(scenes(document.graph)[0]?.issue.id ?? "");
@@ -387,6 +402,7 @@ function VideoEditorContent({
   }, [studio.revoked]);
   const previewAsset = async (asset: AssetRef) => {
     if (!/^(video|image|audio)\//.test(asset.mimeType)) return;
+    if (review?.comparison) return;
     const request = ++sourceRequest.current;
     player.current?.pause();
     try {
@@ -524,6 +540,7 @@ function VideoEditorContent({
     finally { setBusy(""); }
   };
   const newLayer = (global = false) => {
+    if (review?.comparison) return;
     const added = addLayer(studio.latest(), global ? null : sceneId || null);
     edit(added.document);
     setTargetLayerId(added.issue.id);
@@ -591,6 +608,7 @@ function VideoEditorContent({
     edit(result.document); setSelected([result.issueId]);
   });
   const placeDrop = (transfer: DataTransfer, position: number, layer: string) => run(() => {
+    if (review?.comparison) return;
     if (transfer.files.length) { void upload(Array.from(transfer.files), { frame: position, layer }); return; }
     const assetKey = transfer.getData("application/x-prompthon-asset");
     const asset = assets.find(a => `${a.asset.id}@${a.asset.version}` === assetKey)?.asset;
@@ -614,6 +632,7 @@ function VideoEditorContent({
     }
   });
   const onCommand = (command: TimelineCommand, ids = selected) => run(() => {
+    if (review?.comparison) return;
     const original = studio.latest();
     const clips = selectedClips(original, ids);
     const first = clips[0];
@@ -694,11 +713,12 @@ function VideoEditorContent({
           e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[contenteditable], [role=separator]")) return;
       if (dialog) { if (e.key === "Escape") setDialog(""); return; }
       if (e.target instanceof HTMLButtonElement && (e.code === "Space" || e.key === "Enter")) return;
-      if (e.code === "Space" && !review?.comparison) { e.preventDefault(); player.current?.toggle(); return; }
+      if (e.code === "Space") { e.preventDefault(); player.current?.toggle(); return; }
       const chord = keyChord(e);
       const command = editorShortcuts.find(k => view.shortcuts[k] === chord) ??
         (chord === "s" ? "split" : chord === "backspace" ? "delete" : undefined);
-      if (review && chord === view.shortcuts["review-mark"]) {
+      if (review?.comparison && command) return;
+      if (review && !review.comparison && chord === view.shortcuts["review-mark"]) {
         e.preventDefault();
         if (!e.repeat) review.add({ start: player.current?.getCurrentFrame() ?? frame });
         return;
@@ -1055,7 +1075,7 @@ function VideoEditorContent({
           <Download size={15} /> {tr(advanced ? "Export" : "导出 MP4")}{" "}
         </button>
       </header>
-      {workspaceNavigation?.(safeSave)}
+      {workspaceNavigation?.(safeSave, { selected, frame })}
       <nav className="vs-compact-panel-tabs" aria-label={tr("Workspace panels")}>
         {(["library", "preview", "inspector"] as const).map(key => <button key={key}
           aria-pressed={compactPanel === key} onClick={() => {
@@ -1232,10 +1252,6 @@ function VideoEditorContent({
                   sectionLabels={{ previous: tr("Previous"), next: tr("Next") }}
                 />
               )}
-              {review?.comparison && <div className="vs-review-comparison">
-                <ReviewPlayback key={review.comparison.document.graph.revision + ":" + review.comparison.frame}
-                  document={review.comparison.document} frame={review.comparison.frame} resolve={resolveMedia} />
-              </div>}
               {!sourceMedia && !review?.comparison && <div
                 className="vs-canvas-hit"
                 onPointerDown={(e) => {
@@ -1306,7 +1322,7 @@ function VideoEditorContent({
                     </div>
                   )}
               </div>}
-              {!sourceMedia && !all.length && (
+              {!sourceMedia && !review?.comparison && !all.length && (
                 <div className="vs-canvas-welcome">
                   <Film size={34} />
                   <h2>{tr("让想法成为画面")}</h2>
@@ -1328,7 +1344,6 @@ function VideoEditorContent({
             <button
               className="vs-play"
               aria-label={tr(playing ? "暂停" : "播放")}
-              disabled={!!review?.comparison}
               onClick={() => player.current?.toggle()}
             >
               {playing ? <Pause size={17} /> : <Play size={17} />}
@@ -1368,7 +1383,7 @@ function VideoEditorContent({
             <button aria-pressed={!reviewTab} onClick={() => setReviewTab(false)}>{tr("Inspector")}</button>
             <button aria-pressed={reviewTab} onClick={() => setReviewTab(true)}>{tr("Review")}</button>
           </div>}
-          {review && reviewTab ? review.panel({ document, frame, seek, select: setSelected }) : <>
+          {review && reviewTab ? review.panel({ document: studio.document, frame, seek, select: setSelected }) : <>
           <Inspector document={document} selected={selected} onEdit={edit} frame={frame} sceneId={sceneId}
             curve={!view.keyframes ? curvePanel : undefined}
             advancedPanel={advanced && active && profile && supportsStudioClip(active.data) ?
@@ -1397,7 +1412,7 @@ function VideoEditorContent({
       </main>
       <PanelDivider orientation="horizontal" label={tr("Resize timeline")} value={view.timeline} min={146} max={510}
         reversed onResize={timeline => setView(v => ({ ...v, timeline }))} />
-      <Timeline interactiveStops={interactiveStops} sceneId={sceneId} document={document} readDocument={studio.latest} canEdit={!studio.revoked} selected={selected} onSelect={ids => {
+      <Timeline interactiveStops={interactiveStops} sceneId={sceneId} document={document} readDocument={review?.comparison ? () => document : studio.latest} canEdit={!studio.revoked && !review?.comparison} selected={selected} onSelect={ids => {
         setSelected(ids);
         if (sourceMedia) seek(frame);
         if (ids[0]) setTargetLayerId(parentId(document.graph, ids[0]) ?? "");

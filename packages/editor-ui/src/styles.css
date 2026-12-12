@@ -1487,10 +1487,12 @@ html[data-theme="light"] .vs-brand-images,
 .vs-track-more summary, .vs-top-menu summary { list-style: none; cursor: pointer; }
 .vs-track-more summary::-webkit-details-marker, .vs-top-menu summary::-webkit-details-marker { display: none; }
 .vs-top-menu summary { padding: 6px 7px; color: var(--vs-muted); border-radius: 5px; }
-.vs-top-menu[open] > div, .vs-track-more[open] > div {
-  position: absolute; z-index: 80; top: 100%; right: 0; min-width: max-content;
+.vs-top-menu[open] > div, .vs-track-more[open] > div, .vs-clip-menu {
   padding: 5px; border-radius: 7px; display: grid; gap: 3px;
   background: var(--vs-control); border: 1px solid var(--vs-line-strong); box-shadow: 0 12px 30px var(--vs-shadow);
+}
+.vs-top-menu[open] > div, .vs-track-more[open] > div {
+  position: absolute; z-index: 80; top: 100%; right: 0; min-width: max-content;
 }
 .vs-top-menu[open] > div > button, .vs-track-more[open] > div > button { justify-content: start; }
 .vs-workbench .vs-clip {
@@ -1517,11 +1519,29 @@ html[data-theme="light"] .vs-brand-images,
 .vs-snap-line { position: absolute; top: 0; bottom: 0; width: 1px; background: #6aebc1; z-index: 35; pointer-events: none; }
 .vs-clip-menu, .vs-marquee { position: fixed; z-index: 85; }
 .vs-clip-menu {
-  display: grid; width: 200px; max-height: min(355px, 70dvh); overflow: auto; padding: 5px;
-  background: var(--vs-control); border: 1px solid var(--vs-line-strong); border-radius: 8px;
-  box-shadow: 0 12px 30px var(--vs-shadow);
+  width: min(216px, calc(100vw - 8px)); max-height: min(355px, calc(100dvh - 8px)); overflow: auto;
 }
-.vs-clip-menu > button { justify-content: start; text-align: left; background: transparent; }
+.vs-clip-menu[role="menu"] { gap: 1px; font-size: 12px; }
+.vs-clip-menu > button[role="menuitem"] {
+  width: 100%; min-height: 26px; padding: 4px 8px 4px 30px; border-radius: 4px;
+  position: relative; justify-content: start; text-align: left; background: transparent;
+}
+.vs-clip-menu > button[role="menuitem"]:is(:hover, :focus-visible) { background: var(--vs-hover); }
+.vs-clip-menu > button[role="menuitem"] > svg {
+  position: absolute; inset-inline-start: 8px; color: var(--vs-muted);
+}
+.vs-clip-menu hr { width: 100%; border: 0; border-top: 1px solid var(--vs-line); margin: 3px 0; }
+.vs-marker-editor {
+  box-sizing: border-box; width: min(304px, calc(100vw - 8px)); max-height: calc(100dvh - 8px);
+  gap: 8px; padding: 12px;
+}
+.vs-marker-target { display: grid; gap: 3px; overflow-wrap: anywhere; color: var(--vs-muted); font-size: 12px; }
+.vs-marker-target span { font-variant-numeric: tabular-nums; }
+.vs-marker-editor textarea {
+  resize: vertical; min-height: 44px; padding: 6px 8px; border: 1px solid var(--vs-line-strong);
+  border-radius: 5px; color: var(--vs-text); background: var(--vs-bg); font: inherit;
+}
+.vs-marker-actions { display: flex; gap: 6px; justify-content: end; }
 .vs-marquee { border: 1px solid var(--vs-accent); background: var(--vs-accent-soft); pointer-events: none; }
 .vs-source-monitor { position: absolute; inset: 0; display: grid; place-items: center; }
 .vs-source-monitor video, .vs-source-monitor img { width: 100%; height: 100%; object-fit: contain; }

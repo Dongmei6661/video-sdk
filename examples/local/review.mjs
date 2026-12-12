@@ -40,11 +40,12 @@ export function summarize(before, after) {
           (key) =>
             JSON.stringify(left.data[key]) !== JSON.stringify(right.data[key]),
         );
-      if (
-        clip.data.type === "caption" &&
-        changed(["cues", "fontSize", "fontFamily", "color", "text", "x", "y"])
-      )
-        labels.push("Caption");
+      if (changed(["text"])) labels.push("Text content");
+      if (changed(["cues"])) labels.push("Caption");
+      if (changed(["color"])) labels.push(clip.data.type === "shape" ? "Fill color" : "Text color");
+      if (changed(["fontSize", "fontFamily", "fontAsset", "fontWeight", "italic", "underline"]))
+        labels.push("Typography");
+      if (changed(["x", "y", "width", "height", "rotation"])) labels.push("Position or size");
       if (changed(["volume", "muted", "fadeInFrames", "fadeOutFrames"]))
         labels.push("Audio");
       if (
@@ -62,6 +63,8 @@ export function summarize(before, after) {
       start: clip.startFrame,
       end: clip.endFrame,
       deleted: !right,
+      before: left && { start: left.startFrame, end: left.endFrame },
+      after: right && { start: right.startFrame, end: right.endFrame },
     });
   }
   if (
@@ -78,18 +81,28 @@ export function summarize(before, after) {
   return names;
 }
 
-export function align(from, to, frame, fallback) {
-  const source = segments(from.graph).find(
-    (clip) =>
-      clip.data.asset &&
-      ["video", "audio"].includes(clip.data.type) &&
-      frame >= clip.startFrame &&
-      frame < clip.endFrame &&
-      !clip.data.freeze,
+export function changesForMarker(changes, marker) {
+  if (marker.ids.length) return changes.filter((change) => marker.ids.includes(change.id));
+  const end = marker.end ?? marker.start + 1;
+  return changes.filter((change) => [change.before, change.after].some(
+    (range) => range && range.start < end && marker.start < range.end,
+  ));
+}
+
+export function align(from, to, frame, fallback, preferredId) {
+  const active = segments(from.graph).filter((clip) =>
+    clip.layerData.visible && frame >= clip.startFrame && frame < clip.endFrame,
   );
-  if (source) {
-    const same = segments(to.graph).filter(
+  const targets = segments(to.graph);
+  const preferred = active.find((clip) => clip.issue.id === preferredId);
+  const media = active.filter((clip) => clip.data.asset &&
+    ["video", "audio"].includes(clip.data.type) && !clip.data.freeze)
+    .sort((a, b) => Number(b.data.type === "video") - Number(a.data.type === "video") || b.z - a.z);
+  const source = preferred ?? media[0];
+  if (source && media.includes(source)) {
+    const same = targets.filter(
       (clip) =>
+        clip.data.type === source.data.type &&
         clip.data.asset?.id === source.data.asset.id &&
         clip.data.asset?.version === source.data.asset.version &&
         !clip.data.freeze,
@@ -114,6 +127,17 @@ export function align(from, to, frame, fallback) {
       placements.find((item) => item.id === source.issue.id) ??
       (placements.length === 1 ? placements[0] : null);
     if (match) return { frame: match.target, exact: true };
+  }
+  const related = preferred ?? (!source ? active.sort((a, b) => b.z - a.z)[0] : undefined);
+  if (related && !media.includes(related)) {
+    const match = targets.find((clip) => clip.issue.id === related.issue.id);
+    if (match) {
+      const elapsed = (frame - related.startFrame) / projectData(from.graph).fps;
+      return {
+        frame: Math.min(match.endFrame - 1, match.startFrame + Math.round(elapsed * projectData(to.graph).fps)),
+        exact: true,
+      };
+    }
   }
   return {
     frame: Math.max(0, Math.min(duration(to.graph) - 1, fallback ?? frame)),
